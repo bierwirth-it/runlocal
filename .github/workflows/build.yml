@@ -117,6 +117,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & $exe test "runlocal:kunde-zeigen?nummer=1%20loeschen" examples/erp-client.json
           if ($LASTEXITCODE -ne 1) { Write-Host "Ungültiger Link wurde nicht abgelehnt"; exit 1 }
+          # Klick simulieren: Handler-Modus mit gültigem und ungültigem Link, dann Protokoll prüfen
+          & $exe "runlocal:selbsttest"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Sleep 2
+          Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process $exe -ArgumentList "runlocal:gibtsnicht" -PassThru
+          Start-Sleep 3
+          if (-not $p.HasExited) { $p | Stop-Process -Force }   # Fehlerdialog wartet auf OK
+          & $exe log 10 | Tee-Object -Variable logout | Out-Host
+          if (-not ($logout -match "gestartet \| Funktion=selbsttest \| PID=")) { Write-Host "Start nicht protokolliert"; exit 1 }
+          if (-not ($logout -match "abgelehnt \| Funktion=gibtsnicht")) { Write-Host "Ablehnung nicht protokolliert"; exit 1 }
           # GUI-Variante mit umgeleiteter Ausgabe
           $p = Start-Process "$env:ProgramFiles\RunLocal\runlocal.exe" -ArgumentList "version" -Wait -PassThru -RedirectStandardOutput gui.txt
           Get-Content gui.txt | Out-Host

@@ -38,6 +38,8 @@ func TestInvalidConfigs(t *testing.T) {
 		"ohne pattern":     base(`"a":{"executable":"C:\\a.exe","args":["{x}"],"params":{"x":{}}}`),
 		"beides":           base(`"a":{"executable":"C:\\a.exe","args":["1"],"commandLine":"2"}`),
 		"Klammer":          base(`"a":{"executable":"C:\\a.exe","args":["{ x"]}`),
+		"log retention":    `{"version":1,"log":{"retentionDays":400},"functions":{"a":{"executable":"C:\\a.exe"}}}`,
+		"log size":         `{"version":1,"log":{"maxFileSizeKB":5},"functions":{"a":{"executable":"C:\\a.exe"}}}`,
 		"default":          base(`"a":{"executable":"C:\\a.exe","args":["{x}"],"params":{"x":{"pattern":"[0-9]","default":"ab"}}}`),
 	} {
 		if _, err := Parse([]byte(src)); err == nil {

@@ -33,7 +33,16 @@ var (
 // Config ist der Inhalt der Konfigurationsdatei.
 type Config struct {
 	Version   int                  `json:"version"`
+	Log       *LogSettings         `json:"log,omitempty"`
 	Functions map[string]*Function `json:"functions"`
+}
+
+// LogSettings steuert das Protokoll (optional).
+type LogSettings struct {
+	// RetentionDays: so viele Tage (inkl. heute) bleiben Protokolle erhalten. Standard 7.
+	RetentionDays int `json:"retentionDays,omitempty"`
+	// MaxFileSizeKB: Maximalgröße einer Tagesdatei in KB. Standard 1024.
+	MaxFileSizeKB int `json:"maxFileSizeKB,omitempty"`
 }
 
 // Function beschreibt eine aufrufbare Funktion.
@@ -118,6 +127,14 @@ func Parse(data []byte) (*Config, error) {
 func (c *Config) validate() error {
 	if c.Version != SupportedVersion {
 		return fmt.Errorf("version %d wird nicht unterstützt (erwartet %d)", c.Version, SupportedVersion)
+	}
+	if c.Log != nil {
+		if c.Log.RetentionDays < 0 || c.Log.RetentionDays > 365 {
+			return errors.New("log.retentionDays muss zwischen 1 und 365 liegen")
+		}
+		if c.Log.MaxFileSizeKB < 0 || (c.Log.MaxFileSizeKB > 0 && c.Log.MaxFileSizeKB < 16) || c.Log.MaxFileSizeKB > 102400 {
+			return errors.New("log.maxFileSizeKB muss zwischen 16 und 102400 liegen")
+		}
 	}
 	if len(c.Functions) == 0 {
 		return errors.New("keine Funktionen definiert")

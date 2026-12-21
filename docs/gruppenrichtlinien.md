@@ -101,4 +101,4 @@ icacls "%ProgramData%\RunLocal"
 
 `icacls` sollte für `VORDEFINIERT\Benutzer` nur `(RX)` zeigen.
 
-Protokoll der Aufrufe je Benutzer: `%LOCALAPPDATA%\RunLocal\runlocal.log`.
+Protokoll der Aufrufe je Benutzer: `%LOCALAPPDATA%\RunLocal\logs\runlocal-<datum>.log`, anzeigen mit `runlocal-cli.exe log`. Aufbewahrung und Größe stehen im Abschnitt `log` der zentralen `runlocal.json` und gelten damit für alle Rechner.

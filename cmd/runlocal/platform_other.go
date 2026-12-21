@@ -24,7 +24,7 @@ func defaultConfigPath() string {
 
 func logDir() string {
 	if d, err := os.UserCacheDir(); err == nil {
-		return filepath.Join(d, "runlocal")
+		return filepath.Join(d, "runlocal", "logs")
 	}
 	return ""
 }
@@ -38,7 +38,7 @@ func confirm(title, text string) bool {
 
 func attachConsole() {}
 
-func launch(c *handler.Command) error { return errNotWindows }
+func launch(c *handler.Command) (int, error) { return 0, errNotWindows }
 
 func displayCommandLine(c *handler.Command) string {
 	q := func(s string) string {

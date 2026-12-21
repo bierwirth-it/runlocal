@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "log": { "retentionDays": 7, "maxFileSizeKB": 1024 },
   "functions": {
     "selbsttest": {
       "description": "Funktionstest: öffnet den Windows-Editor. Zeigt, dass RunLocal installiert ist und Links ankommen.",

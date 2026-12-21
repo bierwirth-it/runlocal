@@ -42,7 +42,7 @@ func defaultConfigPath() string {
 
 func logDir() string {
 	if d := os.Getenv("LOCALAPPDATA"); d != "" {
-		return filepath.Join(d, "RunLocal")
+		return filepath.Join(d, "RunLocal", "logs")
 	}
 	return ""
 }
@@ -76,7 +76,7 @@ func attachConsole() {
 }
 
 // launch startet das Programm ohne Shell und wartet nicht auf das Ende.
-func launch(c *handler.Command) error {
+func launch(c *handler.Command) (int, error) {
 	cmd := exec.Command(c.Executable, c.Args...)
 	if c.UseCommandLine {
 		cmd = exec.Command(c.Executable)
@@ -87,9 +87,11 @@ func launch(c *handler.Command) error {
 		cmd.Dir = filepath.Dir(c.Executable)
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return 0, err
 	}
-	return cmd.Process.Release()
+	pid := cmd.Process.Pid
+	_ = cmd.Process.Release()
+	return pid, nil
 }
 
 // displayCommandLine liefert die Befehlszeile, wie Windows sie erhält.

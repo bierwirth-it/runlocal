@@ -8,6 +8,7 @@
 //
 //	runlocal.exe check [konfig.json]          Konfiguration prüfen, Funktionen auflisten
 //	runlocal.exe test <link> [konfig.json]    Link auflösen, ohne etwas zu starten
+//	runlocal.exe log [anzahl]                 letzte Protokolleinträge
 //	runlocal.exe version
 package main
 
@@ -15,12 +16,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/bierwirth-it/runlocal/internal/config"
 	"github.com/bierwirth-it/runlocal/internal/handler"
+	"github.com/bierwirth-it/runlocal/internal/logfile"
 )
 
 // version wird beim Build per -ldflags gesetzt.
@@ -45,6 +46,9 @@ func run(args []string) int {
 	case "test", "--test":
 		attachConsole()
 		return cmdTest(args[1:])
+	case "log", "--log":
+		attachConsole()
+		return cmdLog(args[1:])
 	case "version", "--version", "-v":
 		attachConsole()
 		fmt.Println(appName, version)
@@ -63,43 +67,56 @@ func usage() {
   runlocal.exe "runlocal:funktion?param=wert"   Link ausführen (Aufruf durch Windows)
   runlocal.exe check [konfig.json]              Konfiguration prüfen
   runlocal.exe test <link> [konfig.json]        Link auflösen, ohne zu starten
+  runlocal.exe log [anzahl]                     Protokollordner und letzte Einträge
   runlocal.exe version
 
 Konfiguration: %s
-`, appName, version, defaultConfigPath())
+Protokoll:     %s
+`, appName, version, defaultConfigPath(), logDir())
 }
 
 // cmdHandle ist der Weg für Klicks auf Links. Die Konfiguration kommt
 // immer vom festen, nur für Administratoren beschreibbaren Pfad.
 func cmdHandle(link string) int {
+	log := &logfile.Logger{Dir: logDir()}
 	cfg, err := config.Load(defaultConfigPath())
 	if err != nil {
-		fail(link, fmt.Errorf("Konfiguration nicht lesbar: %w", err))
+		fail(log, logfile.Entry{Status: "fehler", Link: link, Err: fmt.Errorf("Konfiguration nicht lesbar: %w", err)})
 		return 1
+	}
+	if cfg.Log != nil {
+		log.RetentionDays = cfg.Log.RetentionDays
+		log.MaxBytes = int64(cfg.Log.MaxFileSizeKB) * 1024
 	}
 	req, err := handler.ParseURL(link)
 	if err != nil {
-		fail(link, err)
+		fail(log, logfile.Entry{Status: "abgelehnt", Link: link, Err: err})
 		return 1
 	}
 	cmd, err := handler.Resolve(cfg, req)
 	if err != nil {
-		fail(link, err)
+		fail(log, logfile.Entry{Status: "abgelehnt", Function: req.Function, Link: link, Err: err})
 		return 1
 	}
+	entry := logfile.Entry{Function: cmd.Function, Link: link, Command: displayCommandLine(cmd)}
 	if cmd.Confirm && !confirm(appName, "Soll folgende Aktion ausgeführt werden?\n\n"+cmd.Describe()) {
-		logLine("abgebrochen", link, nil)
+		entry.Status = "abgebrochen"
+		_ = log.Write(entry)
 		return 0
 	}
 	if _, err := os.Stat(cmd.Executable); err != nil {
-		fail(link, fmt.Errorf("Programm nicht gefunden: %s", cmd.Executable))
+		entry.Status, entry.Err = "fehler", fmt.Errorf("Programm nicht gefunden: %s", cmd.Executable)
+		fail(log, entry)
 		return 1
 	}
-	if err := launch(cmd); err != nil {
-		fail(link, fmt.Errorf("Start fehlgeschlagen: %w", err))
+	pid, err := launch(cmd)
+	if err != nil {
+		entry.Status, entry.Err = "fehler", fmt.Errorf("Start fehlgeschlagen: %w", err)
+		fail(log, entry)
 		return 1
 	}
-	logLine("gestartet", link, nil)
+	entry.Status, entry.PID = "gestartet", pid
+	_ = log.Write(entry)
 	return 0
 }
 
@@ -184,9 +201,9 @@ func cmdTest(args []string) int {
 	return 1
 }
 
-func fail(link string, err error) {
-	logLine("abgelehnt", link, err)
-	showError(appName, fmt.Sprintf("Der Link konnte nicht ausgeführt werden.\n\n%v\n\nLink: %s", err, truncate(link, 300)))
+func fail(log *logfile.Logger, e logfile.Entry) {
+	_ = log.Write(e)
+	showError(appName, fmt.Sprintf("Der Link konnte nicht ausgeführt werden.\n\n%v\n\nLink: %s\n\nProtokoll: %s", e.Err, truncate(e.Link, 300), log.Dir))
 }
 
 func truncate(s string, n int) string {
@@ -196,28 +213,41 @@ func truncate(s string, n int) string {
 	return s[:n] + "..."
 }
 
-// logLine schreibt ins Benutzerprotokoll; Fehler beim Protokollieren
-// werden ignoriert, damit sie den Aufruf nicht verhindern.
-func logLine(status, link string, err error) {
-	dir := logDir()
-	if dir == "" {
-		return
+// cmdLog zeigt Protokollordner und die letzten Einträge.
+func cmdLog(args []string) int {
+	n := 20
+	if len(args) > 0 {
+		if v, err := strconv.Atoi(args[0]); err == nil && v > 0 {
+			n = v
+		}
 	}
-	_ = os.MkdirAll(dir, 0o755)
-	path := filepath.Join(dir, "runlocal.log")
-	if st, e := os.Stat(path); e == nil && st.Size() > 1<<20 {
-		_ = os.Rename(path, path+".1")
+	log := &logfile.Logger{Dir: logDir()}
+	fmt.Printf("Protokollordner: %s\n", log.Dir)
+	files := log.Files()
+	if len(files) == 0 {
+		fmt.Println("Keine Protokolle vorhanden.")
+		return 0
 	}
-	f, e := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if e != nil {
-		return
+	var lines []string
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		fl := strings.Split(strings.TrimRight(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n"), "\n")
+		lines = append(fl, lines...)
+		if len(lines) >= n {
+			break
+		}
 	}
-	defer f.Close()
-	msg := ""
-	if err != nil {
-		msg = " | " + strings.ReplaceAll(err.Error(), "\n", "; ")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
 	}
-	fmt.Fprintf(f, "%s | %s | %s%s\n", time.Now().Format(time.RFC3339), status, truncate(link, 1000), msg)
+	fmt.Printf("Letzte %d Einträge:\n\n", len(lines))
+	for _, l := range lines {
+		fmt.Println(l)
+	}
+	return 0
 }
 
 var errNotWindows = errors.New("Starten ist nur unter Windows möglich")

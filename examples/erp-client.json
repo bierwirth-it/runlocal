@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "log": { "retentionDays": 7, "maxFileSizeKB": 1024 },
   "functions": {
     "kunde-zeigen": {
       "description": "Kundenstamm im ERP-Client anzeigen",

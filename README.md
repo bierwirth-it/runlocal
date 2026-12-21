@@ -18,7 +18,7 @@ RunLocal startet nur, was in der Konfiguration freigegeben ist. Der Link wählt 
 - **Keine Shell:** Das Programm wird direkt gestartet, nicht über `cmd.exe`. Umleitungen, `&`, `|` und Ähnliches haben keine Wirkung.
 - **Rückfrage:** Funktionen mit `"confirm": true` zeigen vor dem Start an, was ausgeführt wird, und warten auf „Ja“.
 - **Geschützte Konfiguration:** Das MSI legt `%ProgramData%\RunLocal` mit eigener Berechtigung an: SYSTEM und Administratoren Vollzugriff, Benutzer nur Lesen. Eine Benutzersitzung (und damit auch ein Programm, das als Benutzer läuft) kann die Funktionsliste nicht ändern. Der Handler liest die Konfiguration nur von diesem Pfad.
-- **Protokoll:** Jeder Aufruf wird mit Ergebnis in `%LOCALAPPDATA%\RunLocal\runlocal.log` protokolliert.
+- **Protokoll:** Jeder Aufruf wird mit Ergebnis protokolliert, siehe [Protokoll](#protokoll).
 
 Schreibende Funktionen (z. B. „Datensatz neu, vorbelegt“) sollten das Zielprogramm nur öffnen und das Speichern dem Benutzer überlassen. Ob das möglich ist, hängt vom Zielprogramm ab.
 
@@ -88,6 +88,17 @@ Platzhalter in `args`, `commandLine` und `workingDir`: `{name}`. Eine wörtliche
 
 Muster eng fassen: Nummern als `[0-9]{1,10}`, feste Auswahl als `Verkauf|Einkauf`. Ein Muster wie `.*` hebt den Schutz auf. Werte, die mit `-` oder `/` beginnen können, werden vom Zielprogramm unter Umständen als Option gelesen.
 
+### Protokoll (optional)
+
+```json
+"log": { "retentionDays": 7, "maxFileSizeKB": 1024 }
+```
+
+| Feld | Standard | Bereich |
+|---|---|---|
+| `retentionDays` | 7 | 1–365 Tage, heute mitgezählt |
+| `maxFileSizeKB` | 1024 | 16–102400 KB je Tagesdatei |
+
 ### Linkformat
 
 ```
@@ -108,9 +119,42 @@ runlocal-cli.exe check                         prüft %ProgramData%\RunLocal\run
 runlocal-cli.exe check \\server\share\runlocal.json
 runlocal-cli.exe test "runlocal:kunde-zeigen?nummer=70001"
 runlocal-cli.exe test "runlocal:kunde-zeigen?nummer=70001" C:\temp\entwurf.json
+runlocal-cli.exe log                       letzte 20 Protokolleinträge des angemeldeten Benutzers
 ```
 
 `test` zeigt den fertigen Aufruf, ohne etwas zu starten. Vor dem Verteilen einer neuen Konfiguration immer `check` laufen lassen: Eine ungültige Datei sperrt alle Funktionen, bis sie korrigiert ist.
+
+## Protokoll
+
+Jeder Klick auf einen Link wird pro Benutzer protokolliert:
+
+```
+%LOCALAPPDATA%\RunLocal\logs\runlocal-2026-12-21.log
+```
+
+Eine Zeile je Aufruf, mit Ergebnis, Funktion, Prozess-ID, Fehlergrund, tatsächlich ausgeführtem Aufruf und Link:
+
+```
+2026-12-21 13:05:01 | gestartet | Funktion=kunde-zeigen | PID=8812 | Aufruf=\\erp-server\erp\bin\launcher.exe [Kunde] 70001 zeigen | Link=runlocal:kunde-zeigen?nummer=70001
+2026-12-21 13:06:12 | abgelehnt | Funktion=kunde-zeigen | Fehler=Parameter "nummer" hat einen unzulässigen Wert | Link=runlocal:kunde-zeigen?nummer=7%20x
+2026-12-21 13:07:40 | abgebrochen | Funktion=angebot-neu | Aufruf=... | Link=...
+2026-12-21 13:08:02 | fehler | Funktion=kunde-zeigen | Fehler=Programm nicht gefunden: ... | Aufruf=... | Link=...
+```
+
+| Status | Bedeutung |
+|---|---|
+| `gestartet` | Programm wurde gestartet (PID). Ob das Zielprogramm den Datensatz danach öffnet, sieht RunLocal nicht. |
+| `abgelehnt` | Link verstößt gegen die Konfiguration: unbekannte oder gesperrte Funktion, unbekannter Parameter, Wert passt nicht zum Muster |
+| `abgebrochen` | Benutzer hat die Rückfrage mit „Nein“ beantwortet |
+| `fehler` | Konfiguration nicht lesbar, Programm nicht gefunden oder Start fehlgeschlagen |
+
+Verwaltung:
+
+- **Pro Tag eine Datei.** Dateien älter als `retentionDays` (Standard 7 Tage) löscht RunLocal bei jedem Aufruf selbst.
+- **Größenbegrenzung:** Erreicht die Tagesdatei `maxFileSizeKB` (Standard 1 MB), wird sie in `runlocal-<datum>.1.log` umbenannt und neu begonnen. Eine ältere `.1`-Datei desselben Tages wird dabei ersetzt. Platzbedarf höchstens Tage × 2 × Maximalgröße, mit Standardwerten 14 MB je Benutzer. Eine Zeile hat etwa 200–400 Byte, 1 MB reicht für mehrere tausend Aufrufe am Tag.
+- Fehlermeldungen an den Benutzer nennen den Protokollordner.
+
+Anzeigen: `runlocal-cli.exe log` (letzte 20 Einträge) oder `runlocal-cli.exe log 100`. Auf Terminalservern liegt das Protokoll im Profil des jeweiligen Benutzers.
 
 ## Browser-Rückfrage
 
