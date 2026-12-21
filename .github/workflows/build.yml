@@ -21,6 +21,14 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: GOOS=windows GOARCH=amd64 go vet ./...
+      - name: Weiterleitung testen
+        run: |
+          node web/test.js
+          docker build -t runlocal-web:ci web
+          docker run -d --name web -p 8080:8080 runlocal-web:ci
+          sleep 3
+          test "$(curl -s http://localhost:8080/healthz)" = "ok"
+          curl -sf http://localhost:8080/kunde-zeigen?nummer=1 | grep -q redirect.js
 
   msi:
     needs: test
