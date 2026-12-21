@@ -8,6 +8,12 @@
     %ProgramData%\RunLocal\runlocal.json   (nur Administratoren/SYSTEM schreiben, Benutzer lesen)
     HKLM\SOFTWARE\Classes\runlocal          (URL-Protokoll runlocal:)
 
+  Optional, nur mit ALLOWEDORIGIN=<adresse> (z. B. msiexec /i RunLocal.msi ALLOWEDORIGIN=https://runlocal.intern.example):
+    Chrome- und Edge-Richtlinie AutoLaunchProtocolsFromOrigins, damit Links von
+    dieser Adresse runlocal: ohne Rückfrage öffnen. Der Wert wird gemerkt und bei
+    Updates beibehalten; die Deinstallation entfernt ihn. Ein bereits vorhandener
+    Wert der Richtlinie wird ersetzt (zum Zusammenführen: tools\Set-RunLocalBrowserPolicy.ps1).
+
   Build:
     wix build runlocal.wxs -arch x64 -d Version=1.0.0 -d BinDir=..\dist -o RunLocal.msi
 -->
@@ -28,6 +34,14 @@
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/bierwirth-it/runlocal" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
+    <!-- Erlaubte Herkunft für die Browser-Richtlinie. Ohne Angabe wird der
+         Wert der vorherigen Installation übernommen. -->
+    <Property Id="ALLOWEDORIGIN" Secure="yes" />
+    <Property Id="SAVEDORIGIN" Secure="yes">
+      <RegistrySearch Id="SavedOriginSearch" Root="HKLM" Key="SOFTWARE\RunLocal" Name="AllowedOrigin" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="ALLOWEDORIGIN" Value="[SAVEDORIGIN]" After="AppSearch" Sequence="both" Condition="NOT ALLOWEDORIGIN AND SAVEDORIGIN" />
+
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="RunLocal" />
     </StandardDirectory>
@@ -39,6 +53,7 @@
       <ComponentGroupRef Id="Program" />
       <ComponentGroupRef Id="Configuration" />
       <ComponentGroupRef Id="Protocol" />
+      <ComponentGroupRef Id="BrowserPolicy" />
     </Feature>
 
     <ComponentGroup Id="Program" Directory="INSTALLFOLDER">
@@ -75,6 +90,21 @@
           <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]runlocal.exe&quot;,0" />
           <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]runlocal.exe&quot; &quot;%1&quot;" />
         </RegistryKey>
+      </Component>
+    </ComponentGroup>
+
+    <!-- [\[] [\]] [\{] [\}] sind die Escape-Schreibweise für Klammern in MSI-Formatstrings -->
+    <ComponentGroup Id="BrowserPolicy" Directory="INSTALLFOLDER">
+      <Component Id="SavedOrigin" Guid="9A2E5C71-4B3D-4E8F-A6C2-1D7B3F9E0A55" Bitness="always64" Condition="ALLOWEDORIGIN">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\RunLocal" Name="AllowedOrigin" Type="string" Value="[ALLOWEDORIGIN]" KeyPath="yes" />
+      </Component>
+      <Component Id="ChromePolicy" Guid="C4E81B2D-7F35-4A96-9D0E-5B2A8C6F1E73" Bitness="always64" Condition="ALLOWEDORIGIN">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Google\Chrome" Name="AutoLaunchProtocolsFromOrigins" Type="string"
+                       Value="[\[][\{]&quot;protocol&quot;:&quot;runlocal&quot;,&quot;allowed_origins&quot;:[\[]&quot;[ALLOWEDORIGIN]&quot;[\]][\}][\]]" KeyPath="yes" />
+      </Component>
+      <Component Id="EdgePolicy" Guid="E7B3D9A1-2C64-4F58-8E1B-6A9D4C2F7B08" Bitness="always64" Condition="ALLOWEDORIGIN">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Microsoft\Edge" Name="AutoLaunchProtocolsFromOrigins" Type="string"
+                       Value="[\[][\{]&quot;protocol&quot;:&quot;runlocal&quot;,&quot;allowed_origins&quot;:[\[]&quot;[ALLOWEDORIGIN]&quot;[\]][\}][\]]" KeyPath="yes" />
       </Component>
     </ComponentGroup>
   </Package>

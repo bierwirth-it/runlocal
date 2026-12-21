@@ -138,6 +138,53 @@ jobs:
           Write-Host "Installation, Prüfung und Deinstallation erfolgreich"
           exit 0
 
+      - name: Browser-Richtlinie per MSI-Eigenschaft
+        run: |
+          $msi = Resolve-Path "dist/RunLocal-${{ steps.ver.outputs.version }}.msi"
+          $origin = "https://runlocal.test.example"
+          $want = '[{"protocol":"runlocal","allowed_origins":["' + $origin + '"]}]'
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" ALLOWEDORIGIN=$origin /qn /l*v policy.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content policy.log -Tail 50; exit 1 }
+          foreach ($k in 'HKLM:\SOFTWARE\Policies\Google\Chrome','HKLM:\SOFTWARE\Policies\Microsoft\Edge') {
+            $v = (Get-ItemProperty $k).AutoLaunchProtocolsFromOrigins
+            Write-Host "$k = $v"
+            if ($v -ne $want) { Write-Host "erwartet: $want"; exit 1 }
+            $null = $v | ConvertFrom-Json
+          }
+          # Reparatur ohne Eigenschaft: gemerkter Wert bleibt
+          $p = Start-Process msiexec -ArgumentList "/fa `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if ((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome').AutoLaunchProtocolsFromOrigins -ne $want) { Write-Host "Wert nach Reparatur verloren"; exit 1 }
+          $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          foreach ($k in 'HKLM:\SOFTWARE\Policies\Google\Chrome','HKLM:\SOFTWARE\Policies\Microsoft\Edge') {
+            if ((Get-ItemProperty $k -ErrorAction SilentlyContinue).AutoLaunchProtocolsFromOrigins) { Write-Host "$k nach Deinstallation noch gesetzt"; exit 1 }
+          }
+          Write-Host "MSI-Eigenschaft ALLOWEDORIGIN: setzen, Reparatur, Deinstallation erfolgreich"
+
+      - name: Skript Set-RunLocalBrowserPolicy (PowerShell 5.1 und 7)
+        run: |
+          $other = '[{"protocol":"zoommtg","allowed_origins":["https://zoom.us"]}]'
+          foreach ($ps in 'powershell.exe','pwsh.exe') {
+            $k = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
+            New-Item -Path $k -Force | Out-Null
+            Set-ItemProperty $k -Name AutoLaunchProtocolsFromOrigins -Value $other
+            Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Name AutoLaunchProtocolsFromOrigins -ErrorAction SilentlyContinue
+            & $ps -NoProfile -File tools/Set-RunLocalBrowserPolicy.ps1 -Origin https://a.example
+            & $ps -NoProfile -File tools/Set-RunLocalBrowserPolicy.ps1 -Origin https://b.example,https://a.example
+            $c = (Get-ItemProperty $k).AutoLaunchProtocolsFromOrigins | ConvertFrom-Json
+            $e = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge').AutoLaunchProtocolsFromOrigins | ConvertFrom-Json
+            $rl = $c | Where-Object protocol -eq runlocal
+            if (-not ($c | Where-Object protocol -eq zoommtg)) { Write-Host "$ps`: fremder Eintrag verloren"; exit 1 }
+            if ((@($rl.allowed_origins) -join ',') -ne 'https://a.example,https://b.example') { Write-Host "$ps`: Chrome falsch: $(@($rl.allowed_origins) -join ',')"; exit 1 }
+            if ((@(($e | Where-Object protocol -eq runlocal).allowed_origins) -join ',') -ne 'https://a.example,https://b.example') { Write-Host "$ps`: Edge falsch"; exit 1 }
+            & $ps -NoProfile -File tools/Set-RunLocalBrowserPolicy.ps1 -Remove
+            $c = (Get-ItemProperty $k).AutoLaunchProtocolsFromOrigins
+            if ($c -ne $other) { Write-Host "$ps`: nach -Remove: $c"; exit 1 }
+            if ((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -ErrorAction SilentlyContinue).AutoLaunchProtocolsFromOrigins) { Write-Host "$ps`: Edge nicht entfernt"; exit 1 }
+            Write-Host "$ps`: OK"
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: RunLocal-${{ steps.ver.outputs.version }}
