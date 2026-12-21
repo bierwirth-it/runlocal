@@ -74,7 +74,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & $exe test "runlocal://kunde-zeigen/?nummer=70001" examples/erp-client.json | Out-Host
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & $exe test "runlocal:kunde-zeigen?nummer=1;del" examples/erp-client.json
+          & $exe test "runlocal:kunde-zeigen?nummer=1%20loeschen" examples/erp-client.json
           if ($LASTEXITCODE -ne 1) { Write-Host "Ungültiger Link wurde nicht abgelehnt"; exit 1 }
           # GUI-Variante mit umgeleiteter Ausgabe
           $p = Start-Process "$env:ProgramFiles\RunLocal\runlocal.exe" -ArgumentList "version" -Wait -PassThru -RedirectStandardOutput gui.txt
@@ -84,6 +84,7 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
           if (Test-Path "HKLM:\SOFTWARE\Classes\runlocal") { Write-Host "Protokoll nach Deinstallation noch registriert"; exit 1 }
           Write-Host "Installation, Prüfung und Deinstallation erfolgreich"
+          exit 0
 
       - uses: actions/upload-artifact@v4
         with:
