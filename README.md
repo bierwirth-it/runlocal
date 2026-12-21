@@ -158,7 +158,12 @@ Anzeigen: `runlocal-cli.exe log` (letzte 20 Einträge) oder `runlocal-cli.exe lo
 
 ## Browser-Rückfrage
 
-Edge und Chrome fragen vor dem Öffnen externer Protokolle nach. Für vertrauenswürdige Seiten lässt sich das per Richtlinie `AutoLaunchProtocolsFromOrigins` abschalten, siehe [docs/gruppenrichtlinien.md](docs/gruppenrichtlinien.md).
+Chrome und Edge fragen vor dem Öffnen externer Protokolle nach („runlocal.exe öffnen?“). Für die Adresse der Weiterleitung lässt sich das per Richtlinie `AutoLaunchProtocolsFromOrigins` abschalten:
+
+- **Per GPO:** Registrierungselement oder ADMX-Vorlage, siehe [docs/gruppenrichtlinien.md](docs/gruppenrichtlinien.md#4-browser-rückfrage-bei-externen-protokollen).
+- **Ohne GPO:** `tools\Set-RunLocalBrowserPolicy.ps1 -Origin https://runlocal.intern.example` (als Administrator) oder bei der Installation `msiexec /i RunLocal-<version>.msi ALLOWEDORIGIN=https://runlocal.intern.example`.
+
+Das öffentliche MSI setzt ohne `ALLOWEDORIGIN` keine Browser-Richtlinien.
 
 ## Bauen
 

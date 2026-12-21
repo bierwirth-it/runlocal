@@ -76,19 +76,61 @@ Die lokale Datei `%ProgramData%\RunLocal\runlocal.json` können Administratoren 
 
 ## 4. Browser: Rückfrage bei externen Protokollen
 
-Edge und Chrome fragen bei jedem `runlocal:`-Link „Soll diese Website RunLocal öffnen?“. Für vertrauenswürdige Seiten (z. B. den internen KI-Assistenten) lässt sich das für diese Herkunft abschalten.
-
-Edge (ADMX-Vorlagen für Microsoft Edge erforderlich):
-
-`Computerkonfiguration → Administrative Vorlagen → Microsoft Edge → „Liste der Protokolle definieren, die ohne Benutzereingabe aus einer Liste von Quellen gestartet werden können“` (`AutoLaunchProtocolsFromOrigins`)
+Chrome und Edge fragen bei jedem `runlocal:`-Link „runlocal.exe öffnen?“. Für die Adresse der Weiterleitungsseite (siehe [coolify-weiterleitung.md](coolify-weiterleitung.md)) lässt sich das mit der Richtlinie `AutoLaunchProtocolsFromOrigins` abschalten. Einzutragen ist die Adresse der **Weiterleitung**, nicht die von Open WebUI, ohne Pfad:
 
 ```json
-[{"protocol": "runlocal", "allowed_origins": ["https://assistent.intern.example"]}]
+[{"protocol":"runlocal","allowed_origins":["https://runlocal.intern.example"]}]
 ```
 
-Chrome: gleichnamige Richtlinie `AutoLaunchProtocolsFromOrigins` in den Chrome-ADMX-Vorlagen.
+Beide Browser lesen den Wert aus der Registry:
 
-Ohne diese Richtlinie funktioniert alles ebenfalls, der Benutzer bestätigt dann einmal pro Link (bzw. setzt den Haken „Immer zulassen“).
+| Browser | Schlüssel | Wert (REG_SZ) |
+|---|---|---|
+| Chrome | `HKLM\SOFTWARE\Policies\Google\Chrome` | `AutoLaunchProtocolsFromOrigins` |
+| Edge | `HKLM\SOFTWARE\Policies\Microsoft\Edge` | `AutoLaunchProtocolsFromOrigins` |
+
+### Per GPO (empfohlen)
+
+Im selben GPO wie die Konfiguration:
+
+`Computerkonfiguration → Einstellungen → Windows-Einstellungen → Registrierung → Neu → Registrierungselement`
+
+Zwei Elemente anlegen, eines je Browser:
+
+| Feld | Chrome | Edge |
+|---|---|---|
+| Aktion | Aktualisieren | Aktualisieren |
+| Struktur | `HKEY_LOCAL_MACHINE` | `HKEY_LOCAL_MACHINE` |
+| Schlüsselpfad | `SOFTWARE\Policies\Google\Chrome` | `SOFTWARE\Policies\Microsoft\Edge` |
+| Wertname | `AutoLaunchProtocolsFromOrigins` | `AutoLaunchProtocolsFromOrigins` |
+| Werttyp | `REG_SZ` | `REG_SZ` |
+| Wertdaten | JSON wie oben | JSON wie oben |
+
+Alternativ über die ADMX-Vorlagen von Chrome bzw. Edge: *Administrative Vorlagen → Google Chrome* bzw. *Microsoft Edge* → Richtlinie „Liste der Protokolle definieren, die ohne Benutzereingabe aus einer Liste von Quellen gestartet werden können“, Wert wie oben.
+
+**Vorher prüfen:** Die Richtlinie ist ein einziger Wert für alle Protokolle. Setzt eine andere GPO `AutoLaunchProtocolsFromOrigins` bereits (z. B. für Teams- oder Zoom-Links), den `runlocal`-Eintrag dort ergänzen statt ein zweites Element anzulegen, sonst überschreiben sich die beiden. Aktuellen Stand anzeigen: `chrome://policy` bzw. `edge://policy`, oder `reg query HKLM\SOFTWARE\Policies\Google\Chrome /v AutoLaunchProtocolsFromOrigins`.
+
+### Ohne GPO (einzelne Rechner, Tests)
+
+**Skript** (empfohlen, ergänzt vorhandene Einträge für andere Protokolle statt sie zu überschreiben), PowerShell als Administrator:
+
+```powershell
+.\tools\Set-RunLocalBrowserPolicy.ps1 -Origin https://runlocal.intern.example
+# entfernen:
+.\tools\Set-RunLocalBrowserPolicy.ps1 -Origin https://runlocal.intern.example -Remove
+```
+
+**MSI-Eigenschaft** bei der Installation:
+
+```
+msiexec /i RunLocal-<version>.msi ALLOWEDORIGIN=https://runlocal.intern.example
+```
+
+Das MSI schreibt dann den Wert für Chrome und Edge, merkt sich die Adresse für spätere Updates und entfernt beides bei der Deinstallation. Ein vorhandener Wert für andere Protokolle wird dabei **ersetzt**; in dem Fall das Skript verwenden. Die GPO-Softwareinstallation kann diese Eigenschaft nicht übergeben, dort den Weg „Per GPO“ oben nehmen.
+
+Danach im Browser `chrome://policy` bzw. `edge://policy` öffnen und **Richtlinien neu laden** (oder den Browser neu starten). Der Browser zeigt anschließend „Wird von Ihrer Organisation verwaltet“.
+
+Ohne Richtlinie funktioniert alles ebenfalls, der Benutzer bestätigt dann jeden Link. Den Haken „Immer zulassen“ bietet Chrome nur auf https-Seiten an.
 
 ## Prüfen auf dem Zielrechner
 
