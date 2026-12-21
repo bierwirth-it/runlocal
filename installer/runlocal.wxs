@@ -3,7 +3,8 @@
   RunLocal - MSI-Paket (WiX Toolset v5)
 
   Installiert pro Rechner:
-    %ProgramFiles%\RunLocal\runlocal.exe
+    %ProgramFiles%\RunLocal\runlocal.exe       (Handler, ohne Konsolenfenster)
+    %ProgramFiles%\RunLocal\runlocal-cli.exe   (dasselbe Programm für check/test in der Konsole)
     %ProgramData%\RunLocal\runlocal.json   (nur Administratoren/SYSTEM schreiben, Benutzer lesen)
     HKLM\SOFTWARE\Classes\runlocal          (URL-Protokoll runlocal:)
 
@@ -43,6 +44,10 @@
     <ComponentGroup Id="Program" Directory="INSTALLFOLDER">
       <Component Id="RunLocalExe" Bitness="always64">
         <File Id="RunLocalExe" Source="$(var.BinDir)\runlocal.exe" KeyPath="yes" />
+      </Component>
+      <!-- Konsolenvariante für check/test in cmd und PowerShell -->
+      <Component Id="RunLocalCliExe" Bitness="always64">
+        <File Id="RunLocalCliExe" Source="$(var.BinDir)\runlocal-cli.exe" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 

@@ -62,11 +62,11 @@ Reiter *Gemeinsam*: „Im Sicherheitskontext des angemeldeten Benutzers ausführ
 Ablauf bei einer Änderung:
 
 1. Entwurf lokal bearbeiten und prüfen:
-   `"%ProgramFiles%\RunLocal\runlocal.exe" check C:\temp\runlocal.json`
+   `"%ProgramFiles%\RunLocal\runlocal-cli.exe" check C:\temp\runlocal.json`
 2. Einzelne Links testen, ohne etwas zu starten:
-   `"%ProgramFiles%\RunLocal\runlocal.exe" test "runlocal:kunde-zeigen?nummer=70001" C:\temp\runlocal.json`
+   `"%ProgramFiles%\RunLocal\runlocal-cli.exe" test "runlocal:kunde-zeigen?nummer=70001" C:\temp\runlocal.json`
 3. Datei auf die Freigabe kopieren.
-4. Auf einem Rechner `gpupdate /force` und anschließend `runlocal.exe check` ausführen.
+4. Auf einem Rechner `gpupdate /force` und anschließend `runlocal-cli.exe check` ausführen.
 
 Eine ungültige Datei sperrt alle Funktionen, bis sie korrigiert ist. Deshalb Schritt 1 nie auslassen.
 
@@ -94,8 +94,8 @@ Ohne diese Richtlinie funktioniert alles ebenfalls, der Benutzer bestätigt dann
 
 ```
 reg query HKLM\SOFTWARE\Classes\runlocal\shell\open\command
-"%ProgramFiles%\RunLocal\runlocal.exe" version
-"%ProgramFiles%\RunLocal\runlocal.exe" check
+"%ProgramFiles%\RunLocal\runlocal-cli.exe" version
+"%ProgramFiles%\RunLocal\runlocal-cli.exe" check
 icacls "%ProgramData%\RunLocal"
 ```
 

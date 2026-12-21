@@ -28,7 +28,8 @@ Das MSI aus den [Releases](https://github.com/bierwirth-it/runlocal/releases) in
 
 | Pfad | Inhalt |
 |---|---|
-| `%ProgramFiles%\RunLocal\runlocal.exe` | Handler |
+| `%ProgramFiles%\RunLocal\runlocal.exe` | Handler (ohne Konsolenfenster) |
+| `%ProgramFiles%\RunLocal\runlocal-cli.exe` | Dasselbe Programm als Konsolenvariante für `check` und `test` |
 | `%ProgramData%\RunLocal\runlocal.json` | Konfiguration (Standard: nur Funktion `selbsttest`) |
 | `HKLM\SOFTWARE\Classes\runlocal` | Registrierung des URL-Protokolls |
 
@@ -99,10 +100,10 @@ Werte sind URL-kodiert (`%20` für Leerzeichen). Jeder Parameter darf nur einmal
 ## Prüfen und Testen
 
 ```
-runlocal.exe check                         prüft %ProgramData%\RunLocal\runlocal.json
-runlocal.exe check \\server\share\runlocal.json
-runlocal.exe test "runlocal:kunde-zeigen?nummer=70001"
-runlocal.exe test "runlocal:kunde-zeigen?nummer=70001" C:\temp\entwurf.json
+runlocal-cli.exe check                         prüft %ProgramData%\RunLocal\runlocal.json
+runlocal-cli.exe check \\server\share\runlocal.json
+runlocal-cli.exe test "runlocal:kunde-zeigen?nummer=70001"
+runlocal-cli.exe test "runlocal:kunde-zeigen?nummer=70001" C:\temp\entwurf.json
 ```
 
 `test` zeigt den fertigen Aufruf, ohne etwas zu starten. Vor dem Verteilen einer neuen Konfiguration immer `check` laufen lassen: Eine ungültige Datei sperrt alle Funktionen, bis sie korrigiert ist.
@@ -118,6 +119,7 @@ Voraussetzung: Go 1.24 oder neuer.
 ```
 go test ./...
 GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H windowsgui" -o dist/runlocal.exe ./cmd/runlocal
+GOOS=windows GOARCH=amd64 go build -ldflags "-s -w" -o dist/runlocal-cli.exe ./cmd/runlocal
 ```
 
 Das MSI entsteht mit [WiX Toolset v5](https://wixtoolset.org/) unter Windows:

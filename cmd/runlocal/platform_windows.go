@@ -63,6 +63,9 @@ func confirm(title, text string) bool {
 // attachConsole verbindet die GUI-Anwendung mit der Konsole des Aufrufers,
 // damit check/test/version eine Ausgabe in cmd oder PowerShell haben.
 func attachConsole() {
+	if h := os.Stdout.Fd(); h != 0 && h != uintptr(syscall.InvalidHandle) {
+		return // Ausgabe ist umgeleitet (Datei, Pipe) oder Konsolenvariante
+	}
 	if r, _, _ := procAttach.Call(attachParent); r == 0 {
 		return
 	}
