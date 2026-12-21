@@ -97,6 +97,10 @@ runlocal://<funktion>/?<param>=<wert>
 
 Werte sind URL-kodiert (`%20` für Leerzeichen). Jeder Parameter darf nur einmal vorkommen.
 
+## Links aus Chat-Oberflächen (https-Weiterleitung)
+
+Oberflächen wie Open WebUI machen nur `http:`- und `https:`-Links klickbar. Für sie gibt es im Ordner `web/` eine kleine Weiterleitungsseite: `https://<host>/kunde-zeigen?nummer=70001` leitet auf `runlocal:kunde-zeigen?nummer=70001` weiter. Einrichtung Schritt für Schritt in Coolify: [docs/coolify-weiterleitung.md](docs/coolify-weiterleitung.md).
+
 ## Prüfen und Testen
 
 ```
