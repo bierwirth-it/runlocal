@@ -10,80 +10,131 @@ https://runlocal.intern.example/kunde-zeigen?nummer=70001
 
 Die Seite setzt nur `runlocal:` vor Pfad und Parameter und prüft die Form des Funktionsnamens. Was erlaubt ist, entscheidet weiterhin der Handler auf dem Rechner anhand seiner Konfiguration. Auf fremde Adressen leitet die Seite nicht weiter.
 
-Der Code liegt im Ordner `web/` dieses Repos: statische Seite, nginx-Konfiguration, Dockerfile. Coolify baut das Image direkt aus dem öffentlichen Repo, eine eigene Registry ist nicht nötig.
+GitHub Actions baut das Image bei jeder Änderung und legt es öffentlich in der GitHub Container Registry ab:
+
+```
+ghcr.io/bierwirth-it/runlocal-web:latest     aktueller Stand von main
+ghcr.io/bierwirth-it/runlocal-web:0.2.0      fester Stand eines Release
+```
+
+Coolify baut nichts selbst, es lädt nur das fertige Image. Ein Registry-Zugang ist nicht nötig.
 
 ## Voraussetzungen
 
-- Coolify v4 mit einem Server, der GitHub und Docker Hub erreicht (für das Basis-Image `nginxinc/nginx-unprivileged`).
+- Coolify v4 (getestet mit 4.7) mit einem Server, der `ghcr.io` erreicht.
 - Ein interner DNS-Name, der auf den Coolify-Server zeigt, z. B. `runlocal.intern.example`. Alternativ eine Wildcard-Domain, die Coolify bereits verwendet.
+
+## Die Compose-Datei
+
+Die Datei liegt im Repo als [`docker-compose.yml`](../docker-compose.yml):
+
+```yaml
+services:
+  runlocalweb:
+    image: ghcr.io/bierwirth-it/runlocal-web:${RUNLOCAL_WEB_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      - SERVICE_URL_RUNLOCALWEB_8080
+      - RUNLOCAL_WEB_VERSION=${RUNLOCAL_WEB_VERSION:-latest}
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+```
+
+| Eintrag | Wirkung in Coolify |
+|---|---|
+| `SERVICE_URL_RUNLOCALWEB_8080` | Coolify-Magic-Variable. Ordnet dem Dienst `runlocalweb` eine Domain zu und leitet Anfragen auf den Container-Port `8080`. Bei einer Wildcard-Domain auf dem Server erzeugt Coolify die Adresse selbst, sonst trägt man sie unter *Domains* ein. Coolify legt dazu `SERVICE_URL_RUNLOCALWEB` und `SERVICE_FQDN_RUNLOCALWEB` an. |
+| `RUNLOCAL_WEB_VERSION` | Erscheint unter *Environment Variables* mit dem Wert `latest`. Für einen festen Stand z. B. `0.2.0` eintragen und neu deployen. |
+| `healthcheck` | Coolify und der Proxy leiten erst weiter, wenn der Container *healthy* ist. Der Reiter *Healthcheck* von Coolify wird bei Compose nicht verwendet. |
+| `read_only`, `tmpfs`, `cap_drop`, `no-new-privileges` | Härtung: Dateisystem nur lesbar (bis auf `/tmp`), keine Zusatzrechte. Der Container läuft ohnehin nicht als root. |
+
+Secrets, Volumes oder weitere Variablen braucht die Seite nicht.
 
 ## Schritt 1: Projekt anlegen
 
 1. In Coolify links **Projects** öffnen.
-2. **+ Add** klicken, Name `RunLocal`, optional eine Beschreibung, **Continue**.
-3. Das Projekt öffnet sich mit der Umgebung **production**. Diese anklicken.
+2. **+ Add** klicken, Name `RunLocal`, **Continue**.
+3. Die Umgebung **production** anklicken.
 
 Ein vorhandenes Projekt geht genauso, dann dort in die gewünschte Umgebung wechseln.
 
-## Schritt 2: Ressource aus dem öffentlichen Repo anlegen
+## Schritt 2: Ressource anlegen
 
-1. **+ New** (bzw. **+ Add New Resource**) klicken.
+Es gibt zwei gleichwertige Wege. **Weg A** ist empfohlen, weil Coolify die Compose-Datei dann aus dem Repo liest und Änderungen daran beim nächsten Deploy übernimmt.
+
+### Weg A: Compose aus dem Repo (empfohlen)
+
+1. **+ New** klicken.
 2. Unter *Git Based* **Public Repository** wählen.
-3. Server auswählen (bei nur einem Server entfällt der Schritt) und ggf. die Destination (Standard-Docker-Netz).
-4. Repository-URL eintragen:
+3. Server und ggf. Destination auswählen (bei nur einem Server entfällt der Schritt).
+4. Repository-URL eintragen und **Check repository** klicken:
    ```
    https://github.com/bierwirth-it/runlocal
    ```
-   **Check repository** klicken.
 5. Felder ausfüllen:
 
    | Feld | Wert |
    |---|---|
    | Branch | `main` |
-   | Build Pack | **Dockerfile** |
-   | Base Directory | `/web` |
-   | Dockerfile Location | `/Dockerfile` |
-   | Ports Exposes | `8080` |
+   | Build Pack | **Docker Compose** |
+   | Base Directory | `/` |
+   | Docker Compose Location | `/docker-compose.yml` |
 
-   Wichtig ist **Base Directory `/web`**: Dort liegen Dockerfile und Seite. Mit `/` findet Coolify kein Dockerfile.
-6. **Continue**. Coolify legt die Anwendung an und öffnet die Konfiguration.
+6. **Continue**. Coolify lädt die Compose-Datei und zeigt den Dienst `runlocalweb`.
 
-## Schritt 3: Name und Domain
+### Weg B: Compose einfügen
 
-Reiter **General**:
+Für Coolify-Server ohne Zugriff auf GitHub-Repos:
 
-1. **Name**: z. B. `runlocal-weiterleitung`.
-2. **Domains**: die interne Adresse mit Schema, z. B.
+1. **+ New** → **Docker Compose Empty**.
+2. Den Inhalt aus [Die Compose-Datei](#die-compose-datei) einfügen.
+3. **Save**.
+
+Änderungen an der Compose-Datei muss man hier selbst nachtragen (*Edit Compose File*).
+
+## Schritt 3: Domain eintragen
+
+Reiter **General**, Abschnitt **Domains**:
+
+1. Beim Dienst **runlocalweb** die Adresse mit Schema **und Container-Port** eintragen:
    ```
-   https://runlocal.intern.example
+   https://runlocal.intern.example:8080
    ```
+   Die Endung `:8080` ist nur die Angabe für den Proxy, welcher Container-Port die Anfragen bekommt. Aufgerufen wird die Seite weiter ohne Port, also `https://runlocal.intern.example/…`.
+2. Zum Schema:
    - Mit `https://` holt Coolify ein Let's-Encrypt-Zertifikat. Das klappt nur, wenn der Name öffentlich auflösbar ist oder eine Wildcard-Zertifikatskonfiguration existiert.
-   - Für rein interne Namen ohne gültiges Zertifikat `http://runlocal.intern.example` eintragen. Open WebUI akzeptiert auch `http:`-Links. Mit einem selbst signierten Zertifikat zeigt der Browser dagegen eine Warnung, bevor weitergeleitet wird.
+   - Für rein interne Namen ohne gültiges Zertifikat `http://…:8080` eintragen. Open WebUI akzeptiert auch `http:`-Links. Mit einem selbst signierten Zertifikat zeigt der Browser dagegen eine Warnung, bevor weitergeleitet wird.
 3. **Save** klicken.
 
-Eine Port-Angabe in der Domain ist nicht nötig. Coolify leitet auf den Port aus *Ports Exposes* (8080).
+Hat der Server eine Wildcard-Domain, steht dort bereits eine erzeugte Adresse. Diese kann man übernehmen oder ersetzen.
 
-## Schritt 4: Health Check
+## Schritt 4: Version festlegen (optional)
 
-Reiter **Healthcheck**:
+Reiter **Environment Variables**:
 
-| Feld | Wert |
+| Variable | Wert |
 |---|---|
-| Enabled | an |
-| Path | `/healthz` |
-| Port | `8080` |
-| Scheme | `http` |
-| Return Code | `200` |
+| `RUNLOCAL_WEB_VERSION` | `latest` (Standard) oder ein Release, z. B. `0.2.0` |
 
-**Save**. Das Image bringt zusätzlich einen eigenen Docker-Healthcheck mit, beides prüft denselben Endpunkt.
-
-Umgebungsvariablen, Volumes oder Secrets braucht die Seite nicht.
+Die Variablen `SERVICE_URL_RUNLOCALWEB…` und `SERVICE_FQDN_RUNLOCALWEB` verwaltet Coolify aus der Domain-Einstellung. Sie werden nicht von Hand geändert.
 
 ## Schritt 5: Deploy
 
 1. Oben rechts **Deploy** klicken.
-2. Im Reiter **Deployments** bzw. in der Log-Ansicht durchläuft der Build: Repo klonen, `docker build` in `/web`, Container starten.
-3. Nach ca. einer Minute zeigt die Anwendung den Status **Running (healthy)**.
+2. Im Deployment-Log: Image laden, Container starten. Das dauert nur wenige Sekunden, weil nichts gebaut wird.
+3. Die Anwendung zeigt danach den Status **Running (healthy)**.
 
 ## Schritt 6: Prüfen
 
@@ -134,16 +185,36 @@ Details: [gruppenrichtlinien.md](gruppenrichtlinien.md#4-browser-rückfrage-bei-
 
 ## Aktualisieren
 
-Coolify zieht Änderungen aus dem öffentlichen Repo nicht automatisch. Nach einem neuen Stand im Repo die Anwendung öffnen und **Redeploy** klicken.
+- Bei `RUNLOCAL_WEB_VERSION=latest`: In Coolify **Redeploy** klicken. Coolify lädt das aktuelle Image.
+- Bei fester Version: Wert auf das neue Release setzen (Liste unter [Releases](https://github.com/bierwirth-it/runlocal/releases)), dann **Redeploy**.
 
-Wer einen festen Stand will, statt immer `main` zu verwenden, trägt unter **General → Git Source** einen Tag oder Commit (z. B. `v0.2.0`) ein.
+Coolify prüft nicht selbst auf neue Images.
+
+## Alternative ohne Compose: Ressource „Docker Image“
+
+Wer keine Compose-Datei will:
+
+1. **+ New** → **Docker Image**.
+2. Image: `ghcr.io/bierwirth-it/runlocal-web:latest` (oder `:0.2.0`).
+3. **Ports Exposes**: `8080`.
+4. **Domains**: `https://runlocal.intern.example` (hier ohne Port).
+5. Reiter **Healthcheck**: aktivieren, Path `/healthz`, Port `8080`.
+6. **Deploy**.
+
+Die Härtung aus der Compose-Datei (nur lesbares Dateisystem usw.) entfällt dabei, sofern man sie nicht unter *Advanced* bzw. *Custom Docker Options* nachträgt (`--read-only --tmpfs /tmp --cap-drop=ALL --security-opt no-new-privileges`).
+
+## Lokal ohne Coolify
+
+```
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+curl http://localhost:8088/healthz
+```
 
 ## Fehlersuche
 
 | Symptom | Ursache und Abhilfe |
 |---|---|
-| Build bricht ab, Dockerfile nicht gefunden | Base Directory steht nicht auf `/web`. |
-| Status bleibt *starting* oder *unhealthy* | Health Check auf Port `8080` und Pfad `/healthz` prüfen. |
-| Domain liefert 404 oder 503 | Container noch nicht *healthy*, oder DNS-Name zeigt nicht auf den Coolify-Server. |
+| Deploy scheitert beim Image-Pull | Server erreicht `ghcr.io` nicht, oder bei `RUNLOCAL_WEB_VERSION` steht eine Version, die es nicht gibt. |
+| Domain liefert 503 oder 404 | Container noch nicht *healthy*, Port `:8080` fehlt in der Domain (Compose), oder der DNS-Name zeigt nicht auf den Coolify-Server. |
 | Seite lädt, aber nichts öffnet sich | RunLocal auf dem Rechner nicht installiert, oder die Browser-Rückfrage wurde weggeklickt. Test: `Win+R` → `runlocal:selbsttest`. |
 | Handler meldet „Funktion … ist nicht freigegeben“ | Funktion fehlt in `%ProgramData%\RunLocal\runlocal.json` oder ist deaktiviert. |

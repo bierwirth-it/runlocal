@@ -99,7 +99,7 @@ Werte sind URL-kodiert (`%20` für Leerzeichen). Jeder Parameter darf nur einmal
 
 ## Links aus Chat-Oberflächen (https-Weiterleitung)
 
-Oberflächen wie Open WebUI machen nur `http:`- und `https:`-Links klickbar. Für sie gibt es im Ordner `web/` eine kleine Weiterleitungsseite: `https://<host>/kunde-zeigen?nummer=70001` leitet auf `runlocal:kunde-zeigen?nummer=70001` weiter. Einrichtung Schritt für Schritt in Coolify: [docs/coolify-weiterleitung.md](docs/coolify-weiterleitung.md).
+Oberflächen wie Open WebUI machen nur `http:`- und `https:`-Links klickbar. Für sie gibt es im Ordner `web/` eine kleine Weiterleitungsseite: `https://<host>/kunde-zeigen?nummer=70001` leitet auf `runlocal:kunde-zeigen?nummer=70001` weiter. Das Image `ghcr.io/bierwirth-it/runlocal-web` ist öffentlich, die passende [`docker-compose.yml`](docker-compose.yml) nutzt Coolify-Magic-Variables. Einrichtung Schritt für Schritt in Coolify: [docs/coolify-weiterleitung.md](docs/coolify-weiterleitung.md).
 
 ## Prüfen und Testen
 
@@ -133,7 +133,7 @@ dotnet tool install --global wix --version 5.0.2
 wix build installer/runlocal.wxs -arch x64 -d Version=1.0.0 -d BinDir=dist -o dist/RunLocal-1.0.0.msi
 ```
 
-GitHub Actions baut bei jedem Tag `v*.*.*` Exe und MSI, installiert das Paket testweise, prüft Registrierung und Konfiguration und hängt beides an das Release.
+GitHub Actions baut bei jedem Tag `v*.*.*` Exe und MSI, installiert das Paket testweise, prüft Registrierung und Konfiguration und hängt beides an das Release. Das Image der Weiterleitung entsteht bei jedem Push auf `main` (`latest`) und bei jedem Tag (Versionsnummer).
 
 ## Lizenz
 
