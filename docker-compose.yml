@@ -19,6 +19,8 @@ services:
     restart: unless-stopped
     environment:
       - SERVICE_URL_RUNLOCALWEB_8080
+      # Nur damit Coolify die Variable zum Einstellen anlegt; genutzt wird sie oben im Image-Tag
+      - RUNLOCAL_WEB_VERSION=${RUNLOCAL_WEB_VERSION:-latest}
     expose:
       - "8080"
     # Härtung: nur lesbares Dateisystem, keine Zusatzrechte
