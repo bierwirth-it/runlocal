@@ -48,6 +48,9 @@ $keys = @{
     Edge   = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
 }
 
+# "-Origin a,b" kommt bei powershell -File als ein Text an
+$Origin = @($Origin | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+
 if (-not $Remove -and $Origin.Count -eq 0) {
     throw 'Bitte -Origin angeben, z. B. -Origin https://runlocal.intern.example'
 }
@@ -63,7 +66,9 @@ foreach ($b in $Browser) {
     $current = (Get-ItemProperty -Path $key -Name $valueName -ErrorAction SilentlyContinue).$valueName
     if ($current) {
         try {
-            foreach ($e in @(ConvertFrom-Json -InputObject $current)) { [void]$entries.Add($e) }
+            # PowerShell 5.1 gibt ein JSON-Array als ein Objekt aus; foreach entpackt es
+            $parsed = ConvertFrom-Json -InputObject $current
+            foreach ($e in $parsed) { [void]$entries.Add($e) }
         } catch {
             throw "$b`: vorhandener Wert ist kein gültiges JSON, bitte prüfen: $current"
         }
