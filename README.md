@@ -1,0 +1,134 @@
+# RunLocal
+
+Handler für `runlocal:`-Links unter Windows. Ein Klick auf einen Link wie
+
+```
+runlocal:kunde-zeigen?nummer=70001
+```
+
+startet ein lokal installiertes Programm mit fest vorgegebenen Argumenten. Typischer Einsatz: Ein KI-Assistent, ein Intranet oder ein Ticketsystem erzeugt Links, die einen Datensatz direkt im ERP-Client oder in einer anderen Desktop-Anwendung öffnen. Das Programm läuft dabei mit den Rechten des angemeldeten Benutzers.
+
+RunLocal startet nur, was in der Konfiguration freigegeben ist. Der Link wählt eine Funktion und liefert Werte für deren Parameter. Programm, feste Argumente und erlaubte Werte legt allein die Konfiguration fest.
+
+## Sicherheitsmodell
+
+- **Allowlist:** Nur Funktionen aus der Konfiguration sind aufrufbar. Unbekannte Funktionen, deaktivierte Funktionen und unbekannte Parameter werden abgelehnt.
+- **Feste Anteile:** Programmpfad und Argumente stehen in der Konfiguration. Der Link kann nur Platzhalter füllen, nie einen Befehl wie „löschen“ statt „zeigen“ einsetzen, sofern die Funktion das nicht ausdrücklich als Parameter vorsieht.
+- **Wertprüfung:** Jeder Parameter hat ein Muster (regulärer Ausdruck), das den gesamten Wert abdecken muss, und eine Maximallänge (Standard 256). Steuerzeichen und doppelte Anführungszeichen sind unabhängig vom Muster verboten.
+- **Keine Shell:** Das Programm wird direkt gestartet, nicht über `cmd.exe`. Umleitungen, `&`, `|` und Ähnliches haben keine Wirkung.
+- **Rückfrage:** Funktionen mit `"confirm": true` zeigen vor dem Start an, was ausgeführt wird, und warten auf „Ja“.
+- **Geschützte Konfiguration:** Das MSI legt `%ProgramData%\RunLocal` mit eigener Berechtigung an: SYSTEM und Administratoren Vollzugriff, Benutzer nur Lesen. Eine Benutzersitzung (und damit auch ein Programm, das als Benutzer läuft) kann die Funktionsliste nicht ändern. Der Handler liest die Konfiguration nur von diesem Pfad.
+- **Protokoll:** Jeder Aufruf wird mit Ergebnis in `%LOCALAPPDATA%\RunLocal\runlocal.log` protokolliert.
+
+Schreibende Funktionen (z. B. „Datensatz neu, vorbelegt“) sollten das Zielprogramm nur öffnen und das Speichern dem Benutzer überlassen. Ob das möglich ist, hängt vom Zielprogramm ab.
+
+## Installation
+
+Das MSI aus den [Releases](https://github.com/bierwirth-it/runlocal/releases) installiert pro Rechner:
+
+| Pfad | Inhalt |
+|---|---|
+| `%ProgramFiles%\RunLocal\runlocal.exe` | Handler |
+| `%ProgramData%\RunLocal\runlocal.json` | Konfiguration (Standard: nur Funktion `selbsttest`) |
+| `HKLM\SOFTWARE\Classes\runlocal` | Registrierung des URL-Protokolls |
+
+Manuell: `msiexec /i RunLocal-<version>.msi /qn`. Verteilung und zentrale Konfiguration per Gruppenrichtlinie: siehe [docs/gruppenrichtlinien.md](docs/gruppenrichtlinien.md).
+
+Nach der Installation testen: `Win+R` → `runlocal:selbsttest` öffnet den Editor.
+
+Eine bei Updates bereits vorhandene `runlocal.json` überschreibt das MSI nicht.
+
+## Konfiguration
+
+```json
+{
+  "version": 1,
+  "functions": {
+    "kunde-zeigen": {
+      "description": "Kundenstamm im ERP-Client anzeigen",
+      "executable": "\\\\erp-server\\erp\\bin\\launcher.exe",
+      "commandLine": "[Kunde] {nummer} zeigen",
+      "params": {
+        "nummer": { "pattern": "[0-9]{1,10}", "required": true }
+      }
+    }
+  }
+}
+```
+
+Vollständiges Beispiel: [examples/erp-client.json](examples/erp-client.json).
+
+### Funktion
+
+| Feld | Pflicht | Bedeutung |
+|---|---|---|
+| `description` | nein | Text für Rückfrage, Fehlermeldung und `check` |
+| `executable` | ja | Absoluter Pfad (`C:\...` oder `\\server\...`) |
+| `args` | nein | Liste der Argumente. Jedes wird einzeln korrekt gequotet. Ein Argument, das einen leeren optionalen Parameter enthält, entfällt ganz. |
+| `commandLine` | nein | Alternative zu `args`: die Argumentzeile wird unverändert übergeben. Für Programme mit eigener Syntax. Werte mit Leerzeichen hier selbst in `"…"` setzen. |
+| `workingDir` | nein | Arbeitsverzeichnis, Standard: Ordner des Programms |
+| `confirm` | nein | `true` = Rückfrage vor dem Start |
+| `enabled` | nein | `false` = Funktion gesperrt |
+| `params` | nein | Erlaubte Parameter, siehe unten |
+
+Funktionsnamen: Kleinbuchstaben, Ziffern, `-` und `_`, höchstens 64 Zeichen.
+
+### Parameter
+
+| Feld | Bedeutung |
+|---|---|
+| `pattern` | Pflicht. Regulärer Ausdruck (Go-RE2-Syntax), der den ganzen Wert abdecken muss. `^`/`$` sind nicht nötig. |
+| `required` | Parameter muss im Link stehen |
+| `default` | Wert, wenn der Parameter fehlt (muss zum Muster passen) |
+| `maxLength` | Maximale Länge, Standard 256 |
+| `description` | Erläuterung |
+
+Platzhalter in `args`, `commandLine` und `workingDir`: `{name}`. Eine wörtliche geschweifte Klammer schreibt man `{{` bzw. `}}`.
+
+Muster eng fassen: Nummern als `[0-9]{1,10}`, feste Auswahl als `Verkauf|Einkauf`. Ein Muster wie `.*` hebt den Schutz auf. Werte, die mit `-` oder `/` beginnen können, werden vom Zielprogramm unter Umständen als Option gelesen.
+
+### Linkformat
+
+```
+runlocal:<funktion>?<param>=<wert>&<param>=<wert>
+runlocal://<funktion>/?<param>=<wert>
+```
+
+Werte sind URL-kodiert (`%20` für Leerzeichen). Jeder Parameter darf nur einmal vorkommen.
+
+## Prüfen und Testen
+
+```
+runlocal.exe check                         prüft %ProgramData%\RunLocal\runlocal.json
+runlocal.exe check \\server\share\runlocal.json
+runlocal.exe test "runlocal:kunde-zeigen?nummer=70001"
+runlocal.exe test "runlocal:kunde-zeigen?nummer=70001" C:\temp\entwurf.json
+```
+
+`test` zeigt den fertigen Aufruf, ohne etwas zu starten. Vor dem Verteilen einer neuen Konfiguration immer `check` laufen lassen: Eine ungültige Datei sperrt alle Funktionen, bis sie korrigiert ist.
+
+## Browser-Rückfrage
+
+Edge und Chrome fragen vor dem Öffnen externer Protokolle nach. Für vertrauenswürdige Seiten lässt sich das per Richtlinie `AutoLaunchProtocolsFromOrigins` abschalten, siehe [docs/gruppenrichtlinien.md](docs/gruppenrichtlinien.md).
+
+## Bauen
+
+Voraussetzung: Go 1.24 oder neuer.
+
+```
+go test ./...
+GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H windowsgui" -o dist/runlocal.exe ./cmd/runlocal
+```
+
+Das MSI entsteht mit [WiX Toolset v5](https://wixtoolset.org/) unter Windows:
+
+```
+dotnet tool install --global wix --version 5.0.2
+wix build installer/runlocal.wxs -arch x64 -d Version=1.0.0 -d BinDir=dist -o dist/RunLocal-1.0.0.msi
+```
+
+GitHub Actions baut bei jedem Tag `v*.*.*` Exe und MSI, installiert das Paket testweise, prüft Registrierung und Konfiguration und hängt beides an das Release.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).

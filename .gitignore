@@ -1,0 +1,4 @@
+dist/
+*.msi
+*.wixpdb
+*.exe

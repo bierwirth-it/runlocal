@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "functions": {
+    "kunde-zeigen": {
+      "description": "Kundenstamm im ERP-Client anzeigen",
+      "executable": "\\\\erp-server\\erp\\bin\\launcher.exe",
+      "commandLine": "[Kunde] {nummer} zeigen",
+      "params": {
+        "nummer": { "description": "Kundennummer", "pattern": "[0-9]{1,10}", "required": true }
+      }
+    },
+    "lieferant-zeigen": {
+      "description": "Lieferantenstamm im ERP-Client anzeigen",
+      "executable": "\\\\erp-server\\erp\\bin\\launcher.exe",
+      "commandLine": "[Lieferant] {nummer} zeigen",
+      "params": {
+        "nummer": { "description": "Lieferantennummer", "pattern": "[0-9]{1,10}", "required": true }
+      }
+    },
+    "vorgang-zeigen": {
+      "description": "Verkaufs- oder Einkaufsvorgang anzeigen",
+      "executable": "\\\\erp-server\\erp\\bin\\launcher.exe",
+      "commandLine": "[{bereich}] {nummer} zeigen",
+      "params": {
+        "bereich": { "description": "Datenbank des Vorgangs", "pattern": "Verkauf|Einkauf", "required": true },
+        "nummer": { "description": "Vorgangsnummer", "pattern": "[A-Z0-9]{1,12}", "required": true }
+      }
+    },
+    "angebot-neu": {
+      "description": "Neues Angebot vorbelegt öffnen. Es wird nichts gespeichert, der Benutzer prüft und speichert selbst.",
+      "executable": "\\\\erp-server\\erp\\bin\\launcher.exe",
+      "commandLine": "[Verkauf] neu ?kunde={kunde}&betreff={betreff}",
+      "confirm": true,
+      "params": {
+        "kunde": { "description": "Kundennummer", "pattern": "[0-9]{1,10}", "required": true },
+        "betreff": { "description": "Betreff", "pattern": "[A-Za-z0-9ÄÖÜäöüß .,/()-]{1,60}", "default": "Angebot" }
+      }
+    },
+    "kunde-aendern": {
+      "description": "Beispiel für eine gesperrte Funktion: bleibt in der Datei, ist aber nicht aufrufbar.",
+      "enabled": false,
+      "executable": "\\\\erp-server\\erp\\bin\\launcher.exe",
+      "args": ["--edit", "customer", "{nummer}"],
+      "params": {
+        "nummer": { "pattern": "[0-9]{1,10}", "required": true }
+      }
+    }
+  }
+}

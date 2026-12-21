@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  RunLocal - MSI-Paket (WiX Toolset v5)
+
+  Installiert pro Rechner:
+    %ProgramFiles%\RunLocal\runlocal.exe
+    %ProgramData%\RunLocal\runlocal.json   (nur Administratoren/SYSTEM schreiben, Benutzer lesen)
+    HKLM\SOFTWARE\Classes\runlocal          (URL-Protokoll runlocal:)
+
+  Build:
+    wix build runlocal.wxs -arch x64 -d Version=1.0.0 -d BinDir=..\dist -o RunLocal.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="RunLocal"
+           Manufacturer="Bierwirth-IT"
+           Version="$(var.Version)"
+           UpgradeCode="5E0B2C3A-8F44-4C61-9B7D-2A6D1F3E9C10"
+           Scope="perMachine"
+           Language="1031"
+           Codepage="1252"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="RunLocal - Handler für runlocal:-Links" Manufacturer="Bierwirth-IT" />
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von RunLocal ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/bierwirth-it/runlocal" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="RunLocal" />
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="CONFIGFOLDER" Name="RunLocal" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="RunLocal" Level="1">
+      <ComponentGroupRef Id="Program" />
+      <ComponentGroupRef Id="Configuration" />
+      <ComponentGroupRef Id="Protocol" />
+    </Feature>
+
+    <ComponentGroup Id="Program" Directory="INSTALLFOLDER">
+      <Component Id="RunLocalExe" Bitness="always64">
+        <File Id="RunLocalExe" Source="$(var.BinDir)\runlocal.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Configuration" Directory="CONFIGFOLDER">
+      <!-- Ordnerrechte: geschützte DACL, SYSTEM und Administratoren Vollzugriff,
+           Benutzer nur Lesen/Ausführen. Damit kann keine Benutzer-Sitzung die
+           Funktionsliste ändern. -->
+      <Component Id="ConfigFolderAcl" Guid="7C1F4E2B-3A58-4D9E-8B21-6F0A9C4D2E31">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)" />
+        </CreateFolder>
+      </Component>
+      <!-- Standardkonfiguration. NeverOverwrite: eine per GPO verteilte oder
+           angepasste Datei wird bei Updates nicht überschrieben. -->
+      <Component Id="DefaultConfig" NeverOverwrite="yes" Permanent="no">
+        <File Id="RunLocalJson" Source="$(sys.SOURCEFILEDIR)runlocal.json" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Protocol">
+      <Component Id="ProtocolRegistration" Directory="INSTALLFOLDER" Guid="3B9D6A41-2E7C-4F85-A1D3-9E5C7B2F8A64" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\runlocal" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="URL:RunLocal Protocol" KeyPath="yes" />
+          <RegistryValue Name="URL Protocol" Type="string" Value="" />
+          <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]runlocal.exe&quot;,0" />
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]runlocal.exe&quot; &quot;%1&quot;" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+  </Package>
+</Wix>

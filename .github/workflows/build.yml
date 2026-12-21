@@ -1,0 +1,89 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: GOOS=windows GOARCH=amd64 go vet ./...
+
+  msi:
+    needs: test
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Version bestimmen
+        id: ver
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
+          else { $v = "0.0.${{ github.run_number }}" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: runlocal.exe bauen
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=${{ steps.ver.outputs.version }}" -o dist/runlocal.exe ./cmd/runlocal
+
+      - name: WiX installieren
+        run: dotnet tool install --global wix --version 5.0.2
+
+      - name: MSI bauen
+        run: wix build installer/runlocal.wxs -arch x64 -d Version=${{ steps.ver.outputs.version }} -d BinDir=dist -o dist/RunLocal-${{ steps.ver.outputs.version }}.msi
+
+      - name: Installationstest
+        run: |
+          $msi = Resolve-Path "dist/RunLocal-${{ steps.ver.outputs.version }}.msi"
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /l*v install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 50; exit 1 }
+          $cmd = (Get-ItemProperty "HKLM:\SOFTWARE\Classes\runlocal\shell\open\command").'(default)'
+          Write-Host "Registriert: $cmd"
+          if ($cmd -notmatch 'RunLocal\\runlocal.exe" "%1"') { exit 1 }
+          if (-not (Test-Path "$env:ProgramData\RunLocal\runlocal.json")) { exit 1 }
+          (Get-Acl "$env:ProgramData\RunLocal").Access | Format-Table IdentityReference, FileSystemRights -AutoSize
+          $exe = "$env:ProgramFiles\RunLocal\runlocal.exe"
+          & $exe check | Out-Host
+          & $exe test "runlocal:selbsttest" | Out-Host
+          & $exe test "runlocal://kunde-zeigen/?nummer=70001" examples/erp-client.json | Out-Host
+          & $exe test "runlocal:kunde-zeigen?nummer=1;del" examples/erp-client.json
+          if ($LASTEXITCODE -eq 0) { Write-Host "Ungültiger Link wurde nicht abgelehnt"; exit 1 }
+          $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (Test-Path "HKLM:\SOFTWARE\Classes\runlocal") { Write-Host "Protokoll nach Deinstallation noch registriert"; exit 1 }
+          Write-Host "Installation, Prüfung und Deinstallation erfolgreich"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RunLocal-${{ steps.ver.outputs.version }}
+          path: |
+            dist/*.msi
+            dist/runlocal.exe
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/*.msi dist/runlocal.exe --title "RunLocal ${{ steps.ver.outputs.version }}" --generate-notes

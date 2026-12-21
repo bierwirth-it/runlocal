@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "functions": {
+    "selbsttest": {
+      "description": "Funktionstest: öffnet den Windows-Editor. Zeigt, dass RunLocal installiert ist und Links ankommen.",
+      "executable": "C:\\Windows\\System32\\notepad.exe"
+    }
+  }
+}
