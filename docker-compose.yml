@@ -1,0 +1,37 @@
+# RunLocal-Weiterleitung für Coolify (oder docker compose)
+#
+# Coolify: Ressource aus diesem Repo mit Build Pack "Docker Compose"
+# oder Inhalt als "Docker Compose Empty" einfügen.
+# Anleitung: docs/coolify-weiterleitung.md
+#
+# Variablen (erscheinen in Coolify unter "Environment Variables"):
+#   SERVICE_URL_RUNLOCALWEB_8080  Coolify-Magic-Variable: Domain des Dienstes,
+#                                 Proxy leitet auf Port 8080. Bei Wildcard-Domain
+#                                 erzeugt Coolify die Adresse automatisch.
+#   RUNLOCAL_WEB_VERSION          Image-Tag, Standard "latest". Für einen festen
+#                                 Stand z. B. "0.2.0" eintragen.
+#
+# Lokal ohne Coolify: docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+
+services:
+  runlocalweb:
+    image: ghcr.io/bierwirth-it/runlocal-web:${RUNLOCAL_WEB_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      - SERVICE_URL_RUNLOCALWEB_8080
+    expose:
+      - "8080"
+    # Härtung: nur lesbares Dateisystem, keine Zusatzrechte
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

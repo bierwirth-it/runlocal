@@ -1,0 +1,7 @@
+# Lokaler Test ohne Coolify:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+#   curl http://localhost:8088/healthz
+services:
+  runlocalweb:
+    ports:
+      - "${LOCAL_PORT:-8088}:8080"
